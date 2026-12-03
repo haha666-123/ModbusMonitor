@@ -18,8 +18,15 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
 endif()
 
+option(MB_GUI "Build the Qt Widgets application (requires Qt Widgets + Charts)" ON)
+option(MB_SANITIZE "Build with AddressSanitizer + UBSan (GCC/Clang only)" OFF)
+
 # ------------------------------------------------------------------ Qt
-find_package(Qt6 REQUIRED COMPONENTS Core Widgets Network Sql Charts)
+set(MB_QT_COMPONENTS Core Network Sql)
+if(MB_GUI)
+    list(APPEND MB_QT_COMPONENTS Widgets Charts)
+endif()
+find_package(Qt6 REQUIRED COMPONENTS ${MB_QT_COMPONENTS})
 
 # ------------------------------------------------------------------ core library
 set(MB_CORE_SRC
@@ -58,28 +65,35 @@ target_link_libraries(mbcore PUBLIC
     Qt6::Sql
 )
 
+if(MB_SANITIZE AND NOT MSVC)
+    target_compile_options(mbcore PUBLIC -fsanitize=address,undefined -fno-omit-frame-pointer)
+    target_link_options(mbcore PUBLIC -fsanitize=address,undefined)
+endif()
+
 if(WIN32)
     target_link_libraries(mbcore PUBLIC kernel32)
 endif()
 
 # ------------------------------------------------------------------ main application
-set(APP_SRC
-    src/main.cpp
-    src/ui/MainWindow.cpp
-    src/ui/MainWindow.h
-    src/ui/RealtimeTableModel.cpp
-    src/ui/RealtimeTableModel.h
-    src/ui/TrendChart.cpp
-    src/ui/TrendChart.h
-)
+if(MB_GUI)
+    set(APP_SRC
+        src/main.cpp
+        src/ui/MainWindow.cpp
+        src/ui/MainWindow.h
+        src/ui/RealtimeTableModel.cpp
+        src/ui/RealtimeTableModel.h
+        src/ui/TrendChart.cpp
+        src/ui/TrendChart.h
+    )
 
-add_executable(ModbusMonitor ${APP_SRC})
+    add_executable(ModbusMonitor ${APP_SRC})
 
-target_link_libraries(ModbusMonitor PRIVATE
-    mbcore
-    Qt6::Widgets
-    Qt6::Charts
-)
+    target_link_libraries(ModbusMonitor PRIVATE
+        mbcore
+        Qt6::Widgets
+        Qt6::Charts
+    )
+endif()
 
 # Console window is kept for demonstration / log output.
 # Uncomment the line below to build a windowed (no console) binary.
@@ -97,22 +111,41 @@ target_link_libraries(mb_smoke PRIVATE mbcore Qt6::Network)
 add_executable(mb_console_check tests/console_check.cpp)
 target_link_libraries(mb_console_check PRIVATE mbcore)
 
+# ------------------------------------------------------------------ fault injection / fuzz
+add_executable(mb_fault tests/fault_injection.cpp)
+target_link_libraries(mb_fault PRIVATE mbcore Qt6::Core)
+
+add_executable(mb_fuzz tests/fuzz_frame.cpp)
+target_link_libraries(mb_fuzz PRIVATE mbcore Qt6::Core)
+
+enable_testing()
+add_test(NAME fault_injection COMMAND mb_fault)
+add_test(NAME fuzz_frame COMMAND mb_fuzz 20000)
+
 # ------------------------------------------------------------------ output layout
-set_target_properties(ModbusMonitor PROPERTIES
-    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+if(MB_GUI)
+    set_target_properties(ModbusMonitor PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+endif()
 set_target_properties(ModbusSim PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 set_target_properties(mb_smoke PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 set_target_properties(mb_console_check PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+set_target_properties(mb_fault PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+set_target_properties(mb_fuzz PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 
 # ------------------------------------------------------------------ deploy helper
 # 每次构建后把 deploy.bat 复制到可执行文件目录，方便直接双击运行
-add_custom_command(TARGET ModbusMonitor POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${CMAKE_CURRENT_SOURCE_DIR}/deploy.bat"
-            "${CMAKE_BINARY_DIR}/bin/deploy.bat")
+if(MB_GUI)
+    add_custom_command(TARGET ModbusMonitor POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${CMAKE_CURRENT_SOURCE_DIR}/deploy.bat"
+                "${CMAKE_BINARY_DIR}/bin/deploy.bat")
+endif()
 
 message(STATUS "Qt version      : ${Qt6_VERSION}")
 message(STATUS "Compiler        : ${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}")

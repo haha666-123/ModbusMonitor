@@ -210,8 +210,12 @@ bool Collector::pollOnce(IModbusClient* client)
 
         recordHistory(p);
 
-        // 非阻塞写入：队列满时丢弃，保证采集不被磁盘 IO 拖慢
-        m_storeQueue.tryPush(p);
+        // 非阻塞写入：队列满时丢弃，保证采集不被磁盘 IO 拖慢。
+        // 丢弃必须可观测：计数进 stats，界面能显示「丢了多少」，而不是静默丢。
+        if (!m_storeQueue.tryPush(p)) {
+            std::scoped_lock lock(m_stateMutex);
+            ++m_stats.dropped;
+        }
         ++points;
     }
 

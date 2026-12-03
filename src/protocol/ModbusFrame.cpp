@@ -5,7 +5,14 @@
 namespace mb {
 namespace frame {
 
-namespace {
+/*
+namespace __unique_xxx {
+    inline void appendU16BE(QByteArray&, quint16);
+}
+using namespace __unique_xxx;
+*/
+
+namespace {                        // 匿名 namespace 的机制 是，其中的所有变量和函数都是局部的，仅在本文件中可见。 编译器会为匿名 namespace 中的所有符号生成唯一的名称，避免与其他文件中的符号冲突。效果如上
 inline void appendU16BE(QByteArray& out, quint16 v)
 {
     out.append(static_cast<char>((v >> 8) & 0xFF));

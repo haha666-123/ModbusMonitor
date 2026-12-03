@@ -10,7 +10,7 @@
 
 namespace mb {
 
-inline quint16 crc16(const quint8* data, int len)
+inline quint16 crc16(const quint8* data, int len)     // quint8 == unsigned char  无符号整形 qt中
 {
     quint16 crc = 0xFFFF;
     for (int i = 0; i < len; ++i) {

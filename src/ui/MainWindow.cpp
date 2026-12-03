@@ -527,11 +527,12 @@ void MainWindow::updateStatus()
             st.lastError.isEmpty() ? QStringLiteral("正常") : st.lastError));
 
     m_statsLabel->setText(
-        QStringLiteral("轮询 %1 | 成功 %2 | 失败 %3 | 采样点 %4 | 队列 %5 | 入库 %6")
+        QStringLiteral("轮询 %1 | 成功 %2 | 失败 %3 | 采样点 %4 | 丢弃 %5 | 队列 %6 | 入库 %7")
             .arg(st.polls)
             .arg(st.succeeded)
             .arg(st.failed)
             .arg(st.points)
+            .arg(st.dropped)
             .arg(m_collector.storeQueue().size())
             .arg(m_storage.inserted()));
 }

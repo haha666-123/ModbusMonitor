@@ -1,0 +1,103 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  # ------------------------------------------------------------------ Linux release
+  linux-release:
+    name: linux / gcc / release
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build g++-13 qt6-base-dev qt6-charts-dev
+
+      - name: Configure
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_CXX_COMPILER=g++-13
+
+      - name: Build
+        run: cmake --build build -j"$(nproc)"
+
+      - name: Unit tests (fault injection + fuzz)
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Smoke test against the bundled simulator
+        run: |
+          ./build/bin/ModbusSim &
+          SIM_PID=$!
+          sleep 2
+          ./build/bin/mb_smoke
+          STATUS=$?
+          kill $SIM_PID || true
+          exit $STATUS
+
+  # ------------------------------------------------------------------ Linux sanitizers
+  linux-asan:
+    name: linux / gcc / asan+ubsan
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build g++-13 qt6-base-dev qt6-charts-dev
+
+      - name: Configure
+        run: |
+          cmake -S . -B build-asan -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_CXX_COMPILER=g++-13 \
+            -DMB_SANITIZE=ON
+
+      - name: Build
+        run: cmake --build build-asan -j"$(nproc)"
+
+      - name: Unit tests under sanitizers
+        run: ctest --test-dir build-asan --output-on-failure
+
+      - name: Long fuzz run (1M iterations)
+        run: ./build-asan/bin/mb_fuzz 1000000
+
+  # ------------------------------------------------------------------ Windows MSVC
+  windows-msvc:
+    name: windows / msvc / release
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.1'
+          modules: 'qtcharts'
+          cache: true
+
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build build --config Release -j 4
+
+      - name: Unit tests
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Smoke test against the bundled simulator
+        shell: pwsh
+        run: |
+          $sim = Start-Process -FilePath "build\bin\Release\ModbusSim.exe" -PassThru
+          Start-Sleep -Seconds 2
+          & "build\bin\Release\mb_smoke.exe"
+          $status = $LASTEXITCODE
+          Stop-Process -Id $sim.Id -Force -ErrorAction SilentlyContinue
+          exit $status

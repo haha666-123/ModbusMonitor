@@ -100,6 +100,7 @@ struct CollectorStats {
     quint64 succeeded = 0;
     quint64 failed    = 0;
     quint64 points    = 0;
+    quint64 dropped   = 0;   // 存储队列满而丢弃的采样点（有界队列的显式代价）
     bool    connected = false;
     QString lastError;
 };
